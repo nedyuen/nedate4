@@ -1,9 +1,22 @@
 import fs from 'fs';
 import path from 'path';
+import dotenv from 'dotenv';
+import { createClient } from '@supabase/supabase-js';
 import { Activity, Venue, MeetupRequest, RequestComment, TrustedEmail, AvailabilityRule, SystemSettings, AppStateData } from '../src/types';
+
+dotenv.config();
 
 const DB_FILE = path.join(process.cwd(), 'db.json');
 
+const SUPABASE_URL = process.env.SUPABASE_URL || 'https://btlhjcdwlvgzqcfxfqwd.supabase.co';
+const SUPABASE_KEY = process.env.SUPABASE_KEY;
+
+let supabaseClient: ReturnType<typeof createClient> | null = null;
+if (SUPABASE_KEY) {
+  supabaseClient = createClient(SUPABASE_URL, SUPABASE_KEY);
+}
+
+// Reuse previous local defaults/migration & file-based helpers
 const DEFAULT_ACTIVITIES: Activity[] = [
   {
     id: 'act-1',
@@ -238,69 +251,23 @@ const DEFAULT_SETTINGS: SystemSettings = {
   profilePhoto: 'https://media.licdn.com/dms/image/v2/D4E03AQGdnQW1KbHd3g/profile-displayphoto-scale_400_400/B4EZ2254gLKYAk-/0/1776890123502?e=1782345600&v=beta&t=wgq2XRTdlQl0lAIQFBX_VNjaBRqmGpZBYOWO6b_P0nk'
 };
 
-const INITIAL_REQUESTS: MeetupRequest[] = [
-  {
-    id: 'req-init-1',
-    referenceCode: 'NED-0012',
-    name: 'Julian Alexander',
-    email: 'julian.a@curated.com',
-    phone: '+44 7123 456789',
-    activityType: 'Dinner',
-    activityId: 'act-2',
-    venueId: 'ven-1',
-    notes: 'Celebrating a 10th anniversary. We would love a quiet booth if possible. Prefer the King\'s Cross location for its specific vintage aesthetic.',
-    requestedTime: 'Saturday 7:00 PM',
-    status: 'Alternative Proposed',
-    publicToken: 'tok-julian-0012',
-    createdAt: new Date(Date.now() - 24 * 3600 * 1000).toISOString(), // yesterday
-    updatedAt: new Date(Date.now() - 12 * 3600 * 1000).toISOString(),
-    alternativeTime: 'Sunday 7:00 PM',
-    alternativeComment: 'Hey! Sat is a bit busy, would you be open to Sunday instead?'
-  }
-];
-
-const INITIAL_COMMENTS: RequestComment[] = [
-  {
-    id: 'com-1',
-    requestId: 'req-init-1',
-    authorType: 'System',
-    message: 'Request Created',
-    createdAt: new Date(Date.now() - 24 * 3600 * 1000).toISOString()
-  },
-  {
-    id: 'com-2',
-    requestId: 'req-init-1',
-    authorType: 'Admin',
-    message: 'Can we move this to Sunday?',
-    createdAt: new Date(Date.now() - 18 * 3600 * 1000).toISOString()
-  },
-  {
-    id: 'com-3',
-    requestId: 'req-init-1',
-    authorType: 'User',
-    message: 'Sunday works for me!',
-    createdAt: new Date(Date.now() - 12 * 3600 * 1000).toISOString()
-  }
-];
-
-export function readDb(): AppStateData {
+function readLocalDb(): AppStateData {
   if (!fs.existsSync(DB_FILE)) {
     const data: AppStateData = {
       activities: DEFAULT_ACTIVITIES,
       venues: DEFAULT_VENUES,
-      requests: INITIAL_REQUESTS,
-      comments: INITIAL_COMMENTS,
+      requests: [],
+      comments: [],
       trustedEmails: DEFAULT_EMAILS,
       availabilityRules: DEFAULT_RULES,
       settings: DEFAULT_SETTINGS
     };
-    writeDb(data);
+    writeLocalDb(data);
     return data;
   }
   try {
     const content = fs.readFileSync(DB_FILE, 'utf-8');
     const parsed = JSON.parse(content);
-    // Ensure all required fields exist
     if (!parsed.comments) parsed.comments = [];
     if (!parsed.requests) parsed.requests = [];
     if (!parsed.trustedEmails) parsed.trustedEmails = [];
@@ -308,71 +275,95 @@ export function readDb(): AppStateData {
     if (!parsed.venues) parsed.venues = DEFAULT_VENUES;
     if (!parsed.availabilityRules) parsed.availabilityRules = DEFAULT_RULES;
     if (!parsed.settings) parsed.settings = DEFAULT_SETTINGS;
-
-    // Migrate categories
-    const migrateCategory = (cat: string): string => {
-      const lower = (cat || '').toLowerCase();
-      if (lower === 'adventure' || lower === 'chill' || lower === 'outdoors') {
-        return "ned's bucket list";
-      }
-      if (lower === 'food') {
-        return 'other activities';
-      }
-      if (lower === 'theme park') {
-        return "ned's bucket list";
-      }
-      if (lower === 'walk') {
-        return 'walk';
-      }
-      if (lower === 'dinner') return 'dinner';
-      if (lower === 'coffee') return 'coffee';
-      if (lower === 'lunch') return 'lunch';
-      return lower || 'other activities';
-    };
-
-    let needsWrite = false;
-    parsed.activities = parsed.activities.map((act: any) => {
-      const newCat = migrateCategory(act.category);
-      if (act.category !== newCat) {
-        needsWrite = true;
-        return { ...act, category: newCat };
-      }
-      return act;
-    });
-    parsed.venues = parsed.venues.map((ven: any) => {
-      const newCat = migrateCategory(ven.category);
-      if (ven.category !== newCat) {
-        needsWrite = true;
-        return { ...ven, category: newCat };
-      }
-      return ven;
-    });
-
-    if (needsWrite) {
-      fs.writeFileSync(DB_FILE, JSON.stringify(parsed, null, 2), 'utf-8');
-    }
-
     return parsed as AppStateData;
   } catch (err) {
-    console.error('Error reading JSON DB, resetting to default', err);
+    console.error('Error reading local JSON DB, resetting to default', err);
     const data: AppStateData = {
       activities: DEFAULT_ACTIVITIES,
       venues: DEFAULT_VENUES,
-      requests: INITIAL_REQUESTS,
-      comments: INITIAL_COMMENTS,
+      requests: [],
+      comments: [],
       trustedEmails: DEFAULT_EMAILS,
       availabilityRules: DEFAULT_RULES,
       settings: DEFAULT_SETTINGS
     };
-    writeDb(data);
+    writeLocalDb(data);
     return data;
   }
 }
 
-export function writeDb(data: AppStateData): void {
+function writeLocalDb(data: AppStateData): void {
   try {
     fs.writeFileSync(DB_FILE, JSON.stringify(data, null, 2), 'utf-8');
   } catch (err) {
-    console.error('Error writing to JSON DB', err);
+    console.error('Error writing to local JSON DB', err);
+  }
+}
+
+export async function readDb(): Promise<AppStateData> {
+  if (!supabaseClient) {
+    return readLocalDb();
+  }
+
+  try {
+    const [aRes, vRes, rRes, cRes, tRes, ruleRes, sRes] = await Promise.all([
+      supabaseClient.from('activities').select('*'),
+      supabaseClient.from('venues').select('*'),
+      supabaseClient.from('requests').select('*'),
+      supabaseClient.from('comments').select('*'),
+      supabaseClient.from('trusted_emails').select('*'),
+      supabaseClient.from('availability_rules').select('*'),
+      supabaseClient.from('settings').select('*')
+    ]);
+
+    // If any returned error, fallback to local
+    if ((aRes as any).error || (vRes as any).error || (rRes as any).error) {
+      console.warn('Supabase read returned error, falling back to local DB');
+      return readLocalDb();
+    }
+
+    const activities = (aRes as any).data || [];
+    const venues = (vRes as any).data || [];
+    const requests = (rRes as any).data || [];
+    const comments = (cRes as any).data || [];
+    const trustedEmails = (tRes as any).data || [];
+    const availabilityRules = (ruleRes as any).data || [];
+    const settingsArr = (sRes as any).data || [];
+    const settings = settingsArr[0] || DEFAULT_SETTINGS;
+
+    return {
+      activities,
+      venues,
+      requests,
+      comments,
+      trustedEmails,
+      availabilityRules,
+      settings
+    } as AppStateData;
+  } catch (err) {
+    console.error('Error fetching from Supabase, falling back to local', err);
+    return readLocalDb();
+  }
+}
+
+export async function writeDb(data: AppStateData): Promise<void> {
+  if (!supabaseClient) {
+    return writeLocalDb(data);
+  }
+
+  try {
+    // Upsert collections (best-effort). Table names expected: activities, venues, requests, comments, trusted_emails, availability_rules, settings
+    await Promise.all([
+      supabaseClient.from('activities').upsert(data.activities || []),
+      supabaseClient.from('venues').upsert(data.venues || []),
+      supabaseClient.from('requests').upsert(data.requests || []),
+      supabaseClient.from('comments').upsert(data.comments || []),
+      supabaseClient.from('trusted_emails').upsert(data.trustedEmails || []),
+      supabaseClient.from('availability_rules').upsert(data.availabilityRules || []),
+      supabaseClient.from('settings').upsert([data.settings || DEFAULT_SETTINGS])
+    ]);
+  } catch (err) {
+    console.error('Error writing to Supabase, falling back to local write', err);
+    writeLocalDb(data);
   }
 }

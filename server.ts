@@ -116,8 +116,8 @@ function sendSimulatedEmail(to: string, subject: string, body: string) {
 }
 
 // API: PUBLIC DATA
-app.get('/api/public-data', (req, res) => {
-  const db = readDb();
+app.get('/api/public-data', async (req, res) => {
+  const db = await readDb();
   const activeActivities = db.activities.filter(a => a.active);
   const activeVenues = db.venues.filter(v => v.active);
   const suggestedSlots = getAvailableSlots(db.availabilityRules, db.requests);
@@ -135,8 +135,8 @@ app.get('/api/public-data', (req, res) => {
 });
 
 // API: RETRIEVE COMPLETED EMAIL LOGS FOR PREVIEW
-app.get('/api/admin/emails', (req, res) => {
-  const db = readDb();
+app.get('/api/admin/emails', async (req, res) => {
+  const db = await readDb();
   // Password check to protect logs
   const authPassword = req.headers['x-admin-password'];
   if (authPassword !== db.settings.adminPassword) {
@@ -146,8 +146,8 @@ app.get('/api/admin/emails', (req, res) => {
 });
 
 // API: CREATE REQUEST
-app.post('/api/requests', (req, res) => {
-  const db = readDb();
+app.post('/api/requests', async (req, res) => {
+  const db = await readDb();
   const { name, email, phone, activityType, activityId, venueId, venueCustom, notes, requestedTime } = req.body;
   
   if (!name || !email || !activityType || !requestedTime) {
@@ -230,13 +230,13 @@ app.post('/api/requests', (req, res) => {
     );
   }
   
-  writeDb(db);
+  await writeDb(db);
   res.json(newRequest);
 });
 
 // GET SINGLE REQUEST BY PUBLIC TOKEN OR REFERENCE CODE
-app.get('/api/requests/:identifier', (req, res) => {
-  const db = readDb();
+app.get('/api/requests/:identifier', async (req, res) => {
+  const db = await readDb();
   const ident = req.params.identifier;
   
   const request = db.requests.find(
@@ -257,8 +257,8 @@ app.get('/api/requests/:identifier', (req, res) => {
 });
 
 // POST USER ACTION (e.g. Accept Alternative or Cancel)
-app.post('/api/requests/:identifier/user-action', (req, res) => {
-  const db = readDb();
+app.post('/api/requests/:identifier/user-action', async (req, res) => {
+  const db = await readDb();
   const ident = req.params.identifier;
   const { action, message } = req.body; // 'accept_alternative' or 'cancel'
   
@@ -331,13 +331,13 @@ app.post('/api/requests/:identifier/user-action', (req, res) => {
     return res.status(400).json({ error: 'Invalid user action specified' });
   }
   
-  writeDb(db);
+  await writeDb(db);
   res.json({ success: true, request });
 });
 
 // POST COMMENT UNDER TIMELINE
-app.post('/api/requests/:identifier/comments', (req, res) => {
-  const db = readDb();
+app.post('/api/requests/:identifier/comments', async (req, res) => {
+  const db = await readDb();
   const ident = req.params.identifier;
   const { authorType, message } = req.body;
   
@@ -362,7 +362,7 @@ app.post('/api/requests/:identifier/comments', (req, res) => {
   };
   
   db.comments.push(comment);
-  writeDb(db);
+  await writeDb(db);
   
   // Prompt notification
   if (authorType === 'User') {
@@ -383,8 +383,8 @@ app.post('/api/requests/:identifier/comments', (req, res) => {
 });
 
 // ADMIN: VERIFY LOGIN
-app.post('/api/admin/login', (req, res) => {
-  const db = readDb();
+app.post('/api/admin/login', async (req, res) => {
+  const db = await readDb();
   const { password } = req.body;
   
   if (password === db.settings.adminPassword) {
@@ -395,8 +395,8 @@ app.post('/api/admin/login', (req, res) => {
 });
 
 // ADMIN: GET COMPLETE ADMIN DASHBOARD BUNDLE
-app.get('/api/admin/dashboard', (req, res) => {
-  const db = readDb();
+app.get('/api/admin/dashboard', async (req, res) => {
+  const db = await readDb();
   const authPassword = req.headers['x-admin-password'];
   
   if (authPassword !== db.settings.adminPassword) {
@@ -427,8 +427,8 @@ app.get('/api/admin/dashboard', (req, res) => {
 });
 
 // ADMIN ACTION: MANAGE REQUEST STATUS
-app.post('/api/admin/requests/:id/action', (req, res) => {
-  const db = readDb();
+app.post('/api/admin/requests/:id/action', async (req, res) => {
+  const db = await readDb();
   const authPassword = req.headers['x-admin-password'];
   
   if (authPassword !== db.settings.adminPassword) {
@@ -536,13 +536,13 @@ app.post('/api/admin/requests/:id/action', (req, res) => {
     db.comments.push(comment);
   }
   
-  writeDb(db);
+  await writeDb(db);
   res.json({ success: true, request });
 });
 
 // ADMIN: MANAGE TRUSTED EMAILS
-app.get('/api/admin/trusted', (req, res) => {
-  const db = readDb();
+app.get('/api/admin/trusted', async (req, res) => {
+  const db = await readDb();
   const authPassword = req.headers['x-admin-password'];
   if (authPassword !== db.settings.adminPassword) {
     return res.status(401).json({ error: 'Unauthorized' });
@@ -550,8 +550,8 @@ app.get('/api/admin/trusted', (req, res) => {
   res.json(db.trustedEmails);
 });
 
-app.post('/api/admin/trusted', (req, res) => {
-  const db = readDb();
+app.post('/api/admin/trusted', async (req, res) => {
+  const db = await readDb();
   const authPassword = req.headers['x-admin-password'];
   if (authPassword !== db.settings.adminPassword) {
     return res.status(401).json({ error: 'Unauthorized' });
@@ -568,25 +568,25 @@ app.post('/api/admin/trusted', (req, res) => {
   };
   
   db.trustedEmails.push(newEmail);
-  writeDb(db);
+  await writeDb(db);
   res.json(newEmail);
 });
 
-app.delete('/api/admin/trusted/:id', (req, res) => {
-  const db = readDb();
+app.delete('/api/admin/trusted/:id', async (req, res) => {
+  const db = await readDb();
   const authPassword = req.headers['x-admin-password'];
   if (authPassword !== db.settings.adminPassword) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
   
   db.trustedEmails = db.trustedEmails.filter(t => t.id !== req.params.id);
-  writeDb(db);
+  await writeDb(db);
   res.json({ success: true });
 });
 
 // ADMIN: MANAGE ACTIVITIES
-app.post('/api/admin/activities', (req, res) => {
-  const db = readDb();
+app.post('/api/admin/activities', async (req, res) => {
+  const db = await readDb();
   const authPassword = req.headers['x-admin-password'];
   if (authPassword !== db.settings.adminPassword) {
     return res.status(401).json({ error: 'Unauthorized' });
@@ -628,7 +628,7 @@ app.post('/api/admin/activities', (req, res) => {
       return res.status(404).json({ error: 'Activity not found' });
     }
 
-    writeDb(db);
+    await writeDb(db);
     res.json(act);
   } else {
     // Add new
@@ -642,26 +642,26 @@ app.post('/api/admin/activities', (req, res) => {
       createdAt: new Date().toISOString()
     };
     db.activities.push(newAct);
-    writeDb(db);
+    await writeDb(db);
     res.json(newAct);
   }
 });
 
-app.delete('/api/admin/activities/:id', (req, res) => {
-  const db = readDb();
+app.delete('/api/admin/activities/:id', async (req, res) => {
+  const db = await readDb();
   const authPassword = req.headers['x-admin-password'];
   if (authPassword !== db.settings.adminPassword) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
   
   db.activities = db.activities.filter(a => a.id !== req.params.id);
-  writeDb(db);
+  await writeDb(db);
   res.json({ success: true });
 });
 
 // ADMIN: MANAGE VENUES
-app.post('/api/admin/venues', (req, res) => {
-  const db = readDb();
+app.post('/api/admin/venues', async (req, res) => {
+  const db = await readDb();
   const authPassword = req.headers['x-admin-password'];
   if (authPassword !== db.settings.adminPassword) {
     return res.status(401).json({ error: 'Unauthorized' });
@@ -702,7 +702,7 @@ app.post('/api/admin/venues', (req, res) => {
       return res.status(404).json({ error: 'Venue not found' });
     }
 
-    writeDb(db);
+    await writeDb(db);
     res.json(venue);
   } else {
     const newVenue: Venue = {
@@ -715,26 +715,26 @@ app.post('/api/admin/venues', (req, res) => {
       createdAt: new Date().toISOString()
     };
     db.venues.push(newVenue);
-    writeDb(db);
+    await writeDb(db);
     res.json(newVenue);
   }
 });
 
-app.delete('/api/admin/venues/:id', (req, res) => {
-  const db = readDb();
+app.delete('/api/admin/venues/:id', async (req, res) => {
+  const db = await readDb();
   const authPassword = req.headers['x-admin-password'];
   if (authPassword !== db.settings.adminPassword) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
   
   db.venues = db.venues.filter(v => v.id !== req.params.id);
-  writeDb(db);
+  await writeDb(db);
   res.json({ success: true });
 });
 
 // ADMIN: MANAGE AVAILABILITY RULES
-app.post('/api/admin/rules', (req, res) => {
-  const db = readDb();
+app.post('/api/admin/rules', async (req, res) => {
+  const db = await readDb();
   const authPassword = req.headers['x-admin-password'];
   if (authPassword !== db.settings.adminPassword) {
     return res.status(401).json({ error: 'Unauthorized' });
@@ -751,7 +751,7 @@ app.post('/api/admin/rules', (req, res) => {
     rule.endTime = endTime;
     rule.slotDuration = Number(slotDuration) || 120;
     rule.active = active !== undefined ? active : rule.active;
-    writeDb(db);
+    await writeDb(db);
     res.json(rule);
   } else {
     const newRule: AvailabilityRule = {
@@ -763,26 +763,26 @@ app.post('/api/admin/rules', (req, res) => {
       active: active !== undefined ? active : true
     };
     db.availabilityRules.push(newRule);
-    writeDb(db);
+    await writeDb(db);
     res.json(newRule);
   }
 });
 
-app.delete('/api/admin/rules/:id', (req, res) => {
-  const db = readDb();
+app.delete('/api/admin/rules/:id', async (req, res) => {
+  const db = await readDb();
   const authPassword = req.headers['x-admin-password'];
   if (authPassword !== db.settings.adminPassword) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
   
   db.availabilityRules = db.availabilityRules.filter(r => r.id !== req.params.id);
-  writeDb(db);
+  await writeDb(db);
   res.json({ success: true });
 });
 
 // ADMIN: UPDATE SETTINGS
-app.post('/api/admin/settings', (req, res) => {
-  const db = readDb();
+app.post('/api/admin/settings', async (req, res) => {
+  const db = await readDb();
   const authPassword = req.headers['x-admin-password'];
   if (authPassword !== db.settings.adminPassword) {
     return res.status(401).json({ error: 'Unauthorized' });
@@ -797,10 +797,40 @@ app.post('/api/admin/settings', (req, res) => {
   if (profilePhoto) db.settings.profilePhoto = String(profilePhoto);
   if (adminPassword) db.settings.adminPassword = String(adminPassword);
   
-  writeDb(db);
+  await writeDb(db);
   res.json({ success: true, settings: db.settings });
 });
 
+app.get('/api/health', async (req, res) => {
+  const db = await readDb();
+  const supabaseConfigured = Boolean(process.env.SUPABASE_URL && process.env.SUPABASE_KEY);
+  const usingSupabase = supabaseConfigured ? 'likely' : 'no';
+
+  res.json({
+    status: 'ok',
+    timestamp: new Date().toISOString(),
+    environment: {
+      nodeEnv: process.env.NODE_ENV || 'development',
+      supabaseUrlConfigured: Boolean(process.env.SUPABASE_URL),
+      supabaseKeyConfigured: Boolean(process.env.SUPABASE_KEY),
+      usingSupabase: usingSupabase
+    },
+    counts: {
+      activities: db.activities.length,
+      venues: db.venues.length,
+      requests: db.requests.length,
+      comments: db.comments.length,
+      trustedEmails: db.trustedEmails.length,
+      availabilityRules: db.availabilityRules.length
+    },
+    settings: {
+      currentlyIn: db.settings.currentlyIn,
+      profilePhoto: db.settings.profilePhoto,
+      slotDuration: db.settings.slotDuration,
+      futureWindow: db.settings.futureWindow
+    }
+  });
+});
 
 // MIDDLEWARE VITE & PRODUCTION HANDLERS
 async function startServer() {
